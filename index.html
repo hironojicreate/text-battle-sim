@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>テキストバトルシミュレーター</title>
+<style>
+:root{
+  --bg:#12141c;
+  --panel:#1b1e2b;
+  --panel-2:#232739;
+  --border:#343a52;
+  --text:#e8e8f0;
+  --muted:#9297ad;
+  --accent:#e0b23e;
+  --accent-2:#7dc4ff;
+  --hp:#d84f4f;
+  --sp:#4f8fd8;
+  --good:#5ec98b;
+  --bad:#e07070;
+  --warn:#e0b23e;
+  font-size:16px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:radial-gradient(ellipse at top, #1a1d2b 0%, #0d0f16 70%);
+  color:var(--text);
+  font-family:"Yu Gothic","Hiragino Kaku Gothic ProN",-apple-system,sans-serif;
+  min-height:100vh;
+  padding:16px;
+}
+#app{max-width:920px;margin:0 auto;}
+h1{
+  text-align:center;
+  font-size:1.6rem;
+  letter-spacing:0.1em;
+  color:var(--accent);
+  text-shadow:0 0 12px rgba(224,178,62,0.35);
+  margin:8px 0 20px;
+}
+h2{font-size:1.05rem;color:var(--accent-2);border-left:4px solid var(--accent-2);padding-left:8px;margin:0 0 12px;}
+h3{font-size:0.95rem;color:var(--muted);margin:16px 0 8px;}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:16px;
+  margin-bottom:16px;
+}
+.hidden{display:none !important;}
+label{display:block;font-size:0.85rem;color:var(--muted);margin-bottom:4px;}
+input[type=text],input[type=number],select{
+  background:var(--panel-2);
+  border:1px solid var(--border);
+  color:var(--text);
+  border-radius:6px;
+  padding:6px 8px;
+  font-size:0.95rem;
+  width:100%;
+}
+button{
+  background:linear-gradient(180deg,#2c3145,#1e2233);
+  color:var(--text);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:10px 14px;
+  font-size:0.95rem;
+  cursor:pointer;
+  transition:0.15s;
+}
+button:hover:not(:disabled){border-color:var(--accent-2);color:var(--accent-2);}
+button:disabled{opacity:0.4;cursor:not-allowed;}
+button.primary{background:linear-gradient(180deg,#3a3320,#241f12);border-color:var(--accent);color:var(--accent);font-weight:bold;}
+button.primary:hover:not(:disabled){box-shadow:0 0 10px rgba(224,178,62,0.4);}
+button.danger{border-color:var(--bad);color:var(--bad);}
+
+/* ---- stat allocator ---- */
+.stat-alloc p{color:var(--muted);font-size:0.85rem;margin:4px 0;}
+.stat-row{display:flex;align-items:center;gap:10px;margin:6px 0;}
+.stat-row span{width:70px;font-size:0.9rem;}
+.stat-row input{width:80px;}
+.stat-row .bar{flex:1;height:8px;background:var(--panel-2);border-radius:4px;overflow:hidden;}
+.stat-row .bar-fill{height:100%;background:var(--accent-2);}
+#remainingPoints.ok{color:var(--good);font-weight:bold;}
+#remainingPoints.ng{color:var(--bad);font-weight:bold;}
+#weaknessDisplay{color:var(--bad);font-weight:bold;}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+.error{color:var(--bad);font-size:0.85rem;min-height:1.2em;}
+
+/* ---- enemy list ---- */
+.enemy-card{
+  display:flex;justify-content:space-between;align-items:center;
+  background:var(--panel-2);border:1px solid var(--border);border-radius:8px;
+  padding:10px 12px;margin-bottom:8px;cursor:pointer;
+}
+.enemy-card.selected{border-color:var(--accent);box-shadow:0 0 8px rgba(224,178,62,0.25);}
+.enemy-card .info small{color:var(--muted);display:block;margin-top:2px;}
+.enemy-card .tag{font-size:0.75rem;color:var(--accent-2);}
+
+/* ---- battle screen ---- */
+.combatants{display:flex;gap:12px;flex-wrap:wrap;}
+.unit-card{flex:1;min-width:260px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px;}
+.unit-card h3{margin:0 0 8px;color:var(--text);font-size:1rem;}
+.unit-card.enemy h3{color:var(--bad);}
+.unit-card.ally h3{color:var(--accent-2);}
+.bar-label{display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);margin-top:6px;}
+.gauge{height:14px;border-radius:7px;background:#0d0f16;border:1px solid var(--border);overflow:hidden;}
+.gauge-fill{height:100%;transition:width 0.3s ease;}
+.gauge-fill.hp{background:linear-gradient(90deg,#8c1f1f,var(--hp));}
+.gauge-fill.sp{background:linear-gradient(90deg,#1f4a8c,var(--sp));}
+.mini-stats{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;font-size:0.78rem;color:var(--muted);}
+.mini-stats span.wk{color:var(--bad);font-weight:bold;}
+.trans-tag{display:inline-block;margin-left:6px;font-size:0.7rem;color:#c98bff;border:1px solid #6a3f99;border-radius:4px;padding:0 4px;}
+
+.battle-log{
+  background:#0a0b11;border:1px solid var(--border);border-radius:8px;
+  padding:12px;height:260px;overflow-y:auto;font-family:"Courier New",monospace;
+  font-size:0.82rem;line-height:1.5;white-space:pre-wrap;margin:14px 0;
+}
+.battle-log .entry{margin-bottom:10px;padding-bottom:8px;border-bottom:1px dashed #262a3a;}
+.battle-log .entry:last-child{border-bottom:none;}
+.battle-log .entry.sys{color:var(--warn);}
+.battle-log .entry.dmg-player{color:#ff9d9d;}
+.battle-log .entry.dmg-enemy{color:#9dd6ff;}
+
+.commands{display:flex;gap:8px;flex-wrap:wrap;position:relative;}
+.commands button{flex:1;min-width:110px;}
+.dropdown{position:relative;flex:1;min-width:110px;}
+.dropdown button{width:100%;}
+.dropdown-menu{
+  position:absolute;bottom:110%;left:0;right:0;background:var(--panel-2);
+  border:1px solid var(--border);border-radius:8px;padding:6px;z-index:20;
+  max-height:220px;overflow-y:auto;
+}
+.dropdown-menu button{width:100%;text-align:left;margin-bottom:4px;font-size:0.82rem;}
+.dropdown-menu button:last-child{margin-bottom:0;}
+
+/* ---- modal ---- */
+.modal-overlay{
+  position:fixed;inset:0;background:rgba(0,0,0,0.6);
+  display:flex;align-items:center;justify-content:center;z-index:100;padding:16px;
+}
+.modal{
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;
+  padding:20px;max-width:560px;width:100%;max-height:88vh;overflow-y:auto;
+}
+.skill-item{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+  background:var(--panel-2);border:1px solid var(--border);border-radius:8px;
+  padding:8px 10px;margin-bottom:8px;font-size:0.85rem;flex-wrap:wrap;
+}
+.skill-item .meta{color:var(--muted);font-size:0.75rem;}
+.skill-item .actions{display:flex;gap:6px;}
+.skill-item .actions button{padding:6px 8px;font-size:0.75rem;}
+.skill-item.equipped{border-color:var(--accent);}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
+.form-grid .full{grid-column:1 / -1;}
+.rules-toggle{cursor:pointer;color:var(--accent-2);font-size:0.85rem;user-select:none;}
+.rules-body{font-size:0.82rem;color:var(--muted);line-height:1.6;margin-top:8px;}
+.rules-body b{color:var(--text);}
+footer{text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>⚔ テキストバトルシミュレーター</h1>
+
+  <!-- ============ SETUP SCREEN ============ -->
+  <section id="screen-setup">
+    <div class="panel">
+      <h2 class="rules-toggle" id="rulesToggle">📜 ルールを見る ▾</h2>
+      <div class="rules-body hidden" id="rulesBody">
+        <p><b>HP</b> 1000固定 / <b>SP</b> 100固定。先に相手のHPを0にした方が勝利。</p>
+        <p><b>ポイント配分</b>：腕力・技力・精神力・運の合計40ポイントを、各5〜15・重複不可で配分する。運を除く3属性のうち最も低い値が<b>弱点</b>になる。</p>
+        <p><b>攻撃属性の三すくみ</b>：技力＞腕力／腕力＞精神力／精神力＞技力。</p>
+        <p><b>エーテル属性の相反</b>：火⇔水／土⇔風／光⇔闇（光と闇は上位の敵のみ）。</p>
+        <p><b>戦う</b>：通常攻撃。自身の3属性を高い順に並べて攻撃し、SPが回復する。</p>
+        <p><b>スキル</b>：ビルドした攻撃属性×エーテル属性の技を使う（SP消費）。自分で並び順を指定でき、弱点を突く配置を狙える。相反するエーテル属性のスキルは同時装備不可。</p>
+        <p><b>アイテム</b>：神秘の瞳月（HP+300 / SP+30、1個限定）。</p>
+        <p><b>トランス</b>：SP30を消費し、最も高い属性と弱点属性の数値を入れ替え、エーテル属性を相反属性へ転化する（弱点克服・裏キャラ化、戦闘中1回）。</p>
+        <p><b>ダメージ計算</b>：防御側はポイントが低い順（弱点が上段）に3段のテーブルへ並び、1段目×2／2段目×1.5／3段目×1の基本倍率がかかる。同じ段同士で三すくみ判定（有利×1.5・互角×1・不利×0.5）を行い、双方の合計値の差分（±2揺らぎ）が基礎ダメージ。相手のエーテル属性が相反する場合はさらに×1.5、最後に運の値を上乗せして最終ダメージが決まる。</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>ユニット作成</h2>
+      <label>ユニット名</label>
+      <input id="unitName" type="text" value="勇者" maxlength="12">
+
+      <div class="stat-alloc" style="margin-top:14px;">
+        <p>合計40ポイントを「腕力・技力・精神力・運」に配分（各5〜15・同じ数値は不可）</p>
+        <div class="stat-row" data-stat="STR">
+          <span>腕力</span><input type="number" min="5" max="15" value="15" class="stat-input" id="stat-STR">
+          <div class="bar"><div class="bar-fill" id="bar-STR"></div></div>
+        </div>
+        <div class="stat-row" data-stat="TEC">
+          <span>技力</span><input type="number" min="5" max="15" value="12" class="stat-input" id="stat-TEC">
+          <div class="bar"><div class="bar-fill" id="bar-TEC"></div></div>
+        </div>
+        <div class="stat-row" data-stat="MEN">
+          <span>精神力</span><input type="number" min="5" max="15" value="8" class="stat-input" id="stat-MEN">
+          <div class="bar"><div class="bar-fill" id="bar-MEN"></div></div>
+        </div>
+        <div class="stat-row" data-stat="LUK">
+          <span>運</span><input type="number" min="5" max="15" value="5" class="stat-input" id="stat-LUK">
+          <div class="bar"><div class="bar-fill" id="bar-LUK"></div></div>
+        </div>
+        <div class="row">
+          <p>残りポイント: <span id="remainingPoints">0</span></p>
+          <p>弱点属性: <span id="weaknessDisplay">-</span></p>
+        </div>
+        <button id="btnRandomStats">🎲 ランダム配分</button>
+        <p class="error" id="statError"></p>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label>基本エーテル属性</label>
+        <select id="etherSelect">
+          <option value="fire">火</option>
+          <option value="water">水</option>
+          <option value="wind">風</option>
+          <option value="earth">土</option>
+        </select>
+      </div>
+
+      <div style="margin-top:14px;">
+        <button id="btnOpenBuild">🛠 スキルをビルドする</button>
+        <div id="skillSummary" style="margin-top:8px;font-size:0.82rem;color:var(--muted);"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>対戦相手を選択</h2>
+      <div id="enemyList"></div>
+    </div>
+
+    <button class="primary" id="btnStartBattle" disabled style="width:100%;padding:14px;font-size:1.05rem;">戦闘開始</button>
+    <p class="error" id="setupError"></p>
+  </section>
+
+  <!-- ============ BATTLE SCREEN ============ -->
+  <section id="screen-battle" class="hidden">
+    <div class="combatants">
+      <div class="unit-card ally" id="playerCard"></div>
+      <div class="unit-card enemy" id="enemyCard"></div>
+    </div>
+
+    <div class="battle-log" id="battleLog"></div>
+
+    <div class="commands">
+      <button id="cmdFight">戦う</button>
+      <div class="dropdown">
+        <button id="cmdSkillToggle">スキル ▾</button>
+        <div id="skillMenu" class="dropdown-menu hidden"></div>
+      </div>
+      <button id="cmdItem">アイテム</button>
+      <button id="cmdTrans">トランス</button>
+      <button id="cmdBuildMid">ビルド</button>
+    </div>
+  </section>
+
+  <!-- ============ END SCREEN ============ -->
+  <section id="screen-end" class="hidden">
+    <div class="panel" style="text-align:center;">
+      <h2 id="endTitle" style="border:none;justify-content:center;"></h2>
+      <p id="endMessage" style="color:var(--muted);"></p>
+      <button class="primary" id="btnRestart">タイトルへ戻る</button>
+    </div>
+  </section>
+
+  <!-- ============ BUILD MODAL ============ -->
+  <div id="modal-build" class="modal-overlay hidden">
+    <div class="modal">
+      <h2>スキルビルド</h2>
+      <p style="font-size:0.8rem;color:var(--muted);">攻撃属性×エーテル属性を組み合わせて自分だけのスキルを作る。装備は最大3つ、相反するエーテル属性同士は同時装備できない。テーブル配置の並び順は自由に決められる（1段目が最も倍率が高い）。</p>
+      <div id="skillList"></div>
+
+      <h3>新規スキル作成</h3>
+      <div class="form-grid">
+        <div class="full">
+          <label>スキル名</label>
+          <input id="newSkillName" type="text" maxlength="10" value="新技">
+        </div>
+        <div>
+          <label>攻撃属性</label>
+          <select id="newSkillAtk">
+            <option value="STR">腕力</option>
+            <option value="TEC">技力</option>
+            <option value="MEN">精神力</option>
+          </select>
+        </div>
+        <div>
+          <label>エーテル属性</label>
+          <select id="newSkillEther">
+            <option value="fire">火</option>
+            <option value="water">水</option>
+            <option value="wind">風</option>
+            <option value="earth">土</option>
+          </select>
+        </div>
+        <div class="full">
+          <label>テーブル配置（1段目→2段目→3段目）</label>
+          <select id="newSkillOrder">
+            <option value="STR,TEC,MEN">腕力 → 技力 → 精神力</option>
+            <option value="STR,MEN,TEC">腕力 → 精神力 → 技力</option>
+            <option value="TEC,STR,MEN">技力 → 腕力 → 精神力</option>
+            <option value="TEC,MEN,STR">技力 → 精神力 → 腕力</option>
+            <option value="MEN,STR,TEC">精神力 → 腕力 → 技力</option>
+            <option value="MEN,TEC,STR">精神力 → 技力 → 腕力</option>
+          </select>
+        </div>
+      </div>
+      <button class="primary" id="btnAddSkill" style="margin-top:12px;">保存（SP消費20）</button>
+      <p class="error" id="buildError"></p>
+      <button id="btnCloseBuild" style="margin-top:8px;width:100%;">閉じる</button>
+    </div>
+  </div>
+
+  <footer>テキストベース戦闘シミュレーション 仕様準拠デモ</footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* =========================================================
+   定数・データ定義
+   ========================================================= */
+const ATK_TYPES = ["STR","TEC","MEN"];
+const ATK_LABEL = { STR:"腕力", TEC:"技力", MEN:"精神力" };
+const BEATS = { TEC:"STR", STR:"MEN", MEN:"TEC" }; // key が value に対して有利
+const ETHER_LABEL = { fire:"火", water:"水", wind:"風", earth:"土", light:"光", dark:"闇" };
+const OPPOSITES = { fire:"water", water:"fire", earth:"wind", wind:"earth", light:"dark", dark:"light" };
+const PLAYER_ETHERS = ["fire","water","wind","earth"];
+
+const TOTAL_POINTS = 40;
+const STAT_MIN = 5, STAT_MAX = 15;
+const SKILL_SP_COST = 20;
+const TRANS_SP_COST = 30;
+const FIGHT_SP_GAIN = 15;
+const ITEM_HP = 300, ITEM_SP = 30;
+const DAMAGE_FLOOR = 5;
+const MAX_SKILLS = 6;
+const MAX_EQUIP = 3;
+
+function triangleResult(a,b){
+  if(a===b) return "equal";
+  if(BEATS[a]===b) return "advantage";
+  return "disadvantage";
+}
+function triangleMult(rel){ return rel==="advantage"?1.5 : rel==="equal"?1 : 0.5; }
+function relLabel(rel){ return rel==="advantage"?"有利":rel==="equal"?"互角":"不利"; }
+function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+function clamp(v,min,max){ return Math.max(min,Math.min(max,v)); }
+
+function getWeakness(stats){
+  let min = ATK_TYPES[0];
+  for(const t of ATK_TYPES) if(stats[t] < stats[min]) min = t;
+  return min;
+}
+function defaultOrderDesc(stats){
+  return ATK_TYPES.slice().sort((a,b)=>stats[b]-stats[a]);
+}
+function defaultOrderAsc(stats){
+  return ATK_TYPES.slice().sort((a,b)=>stats[a]-stats[b]);
+}
+
+/* =========================================================
+   敵プリセット
+   ========================================================= */
+const ENEMY_PRESETS = {
+  bandit: {
+    name:"野盗ゴロ",
+    stats:{STR:15,TEC:10,MEN:8,LUK:7},
+    ether:"earth",
+    desc:"力任せの荒くれ者。腕力に優れるが精神力が弱点。",
+    tag:"★ 弱",
+    skills:[
+      {id:"e1",name:"岩砕き",atk:"STR",ether:"earth",order:["STR","TEC","MEN"]}
+    ],
+    equipped:["e1"]
+  },
+  sorceress: {
+    name:"妖術師レイラ",
+    stats:{TEC:14,MEN:13,STR:6,LUK:7},
+    ether:"water",
+    desc:"技巧と精神力に長けた術師。腕力が弱点。",
+    tag:"★★ 中",
+    skills:[
+      {id:"e1",name:"水鏡の術",atk:"TEC",ether:"water",order:["TEC","MEN","STR"]},
+      {id:"e2",name:"幻惑の一撃",atk:"MEN",ether:"water",order:["MEN","TEC","STR"]}
+    ],
+    equipped:["e1","e2"]
+  },
+  guardian: {
+    name:"冥府の番人ズァハク",
+    stats:{TEC:15,STR:13,MEN:7,LUK:5},
+    ether:"dark",
+    desc:"闇の眷属を統べる番人。精神力が弱点。強敵。",
+    tag:"★★★ 強",
+    skills:[
+      {id:"e1",name:"冥闇の爪",atk:"TEC",ether:"dark",order:["TEC","STR","MEN"]},
+      {id:"e2",name:"業火返し",atk:"STR",ether:"fire",order:["STR","TEC","MEN"]}
+    ],
+    equipped:["e1","e2"]
+  }
+};
+
+function makeUnitFromPreset(key){
+  const p = ENEMY_PRESETS[key];
+  return {
+    name:p.name,
+    stats:{...p.stats},
+    ether:p.ether,
+    hp:1000, maxHp:1000, sp:100, maxSp:100,
+    skills:p.skills.map(s=>({...s, order:[...s.order]})),
+    equipped:[...p.equipped],
+    items:{ mysticEye:1 },
+    transActive:false,
+    isEnemy:true,
+    presetKey:key
+  };
+}
+
+/* =========================================================
+   状態管理
+   ========================================================= */
+let state = {
+  player:null,
+  enemy:null,
+  selectedEnemyKey:null,
+  battleLog:[],
+  turnLocked:false
+};
+
+let nextSkillId = 1;
+
+function newPlayerUnit(){
+  return {
+    name:"勇者",
+    stats:{STR:15,TEC:12,MEN:8,LUK:5},
+    ether:"fire",
+    hp:1000, maxHp:1000, sp:100, maxSp:100,
+    skills:[],
+    equipped:[],
+    items:{ mysticEye:1 },
+    transActive:false,
+    isEnemy:false
+  };
+}
+state.player = newPlayerUnit();
+
+/* =========================================================
+   ダメージ計算コアロジック
+   ========================================================= */
+function computeAttack(attacker, defender, opts){
+  const order = opts.order || defaultOrderDesc(attacker.stats);
+  const defOrder = defaultOrderAsc(defender.stats);
+  const tiers = [2, 1.5, 1];
+  const tierLabel = ["1段目","2段目","3段目"];
+
+  let selfTotal = 0, oppTotal = 0;
+  const lines = [];
+
+  for(let i=0;i<3;i++){
+    const at = order[i], dt = defOrder[i];
+    const relA = triangleResult(at, dt);
+    const multA = triangleMult(relA);
+    const relD = triangleResult(dt, at);
+    const multD = triangleMult(relD);
+
+    const selfVal = attacker.stats[at] * tiers[i] * multA;
+    const oppVal = defender.stats[dt] * tiers[i] * multD;
+    selfTotal += selfVal;
+    oppTotal += oppVal;
+
+    lines.push(`${tierLabel[i]}(×${tiers[i]}): ${ATK_LABEL[at]}(${attacker.stats[at]}) vs ${ATK_LABEL[dt]}(${defender.stats[dt]}) → ${relLabel(relA)}(×${multA})`);
+  }
+
+  const fluct = randInt(-2,2);
+  const base = selfTotal - oppTotal + fluct;
+
+  let etherBonus = 1;
+  const ether = opts.ether || null;
+  if(ether && OPPOSITES[ether] === defender.ether){
+    etherBonus = 1.5;
+  }
+
+  const rawDmg = base * etherBonus + attacker.stats.LUK;
+  const dmg = Math.max(DAMAGE_FLOOR, Math.round(rawDmg));
+
+  return { dmg, lines, selfTotal, oppTotal, fluct, base, etherBonus, order, defOrder };
+}
+
+function applyTrans(unit){
+  let maxT = ATK_TYPES[0], minT = ATK_TYPES[0];
+  for(const t of ATK_TYPES){
+    if(unit.stats[t] > unit.stats[maxT]) maxT = t;
+    if(unit.stats[t] < unit.stats[minT]) minT = t;
+  }
+  const tmp = unit.stats[maxT];
+  unit.stats[maxT] = unit.stats[minT];
+  unit.stats[minT] = tmp;
+  unit.ether = OPPOSITES[unit.ether] || unit.ether;
+  unit.transActive = true;
+  return { from:minT, to:maxT };
+}
+
+/* =========================================================
+   ログ
+   ========================================================= */
+function appendLog(html, cls){
+  const log = document.getElementById("battleLog");
+  const div = document.createElement("div");
+  div.className = "entry" + (cls?(" "+cls):"");
+  div.innerHTML = html;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+function logAttack(attacker, defender, actionLabel, res, defenderHpAfter){
+  const cls = attacker.isEnemy ? "dmg-player" : "dmg-enemy";
+  let html = `<b>▼ ${escapeHtml(attacker.name)} の ${escapeHtml(actionLabel)}！</b><br>`;
+  html += res.lines.join("<br>") + "<br>";
+  html += `基礎差分: ${Math.round(res.selfTotal)} − ${Math.round(res.oppTotal)} (揺らぎ${res.fluct>=0?"+":""}${res.fluct}) = ${Math.round(res.base)}<br>`;
+  if(res.etherBonus > 1){
+    html += `💥 相反エーテル属性ボーナス ×1.5！<br>`;
+  }
+  html += `運による上乗せ: +${attacker.stats.LUK}<br>`;
+  html += `⇒ <b>${escapeHtml(defender.name)} に ${res.dmg} ダメージ！</b>（残りHP ${defenderHpAfter}/${defender.maxHp}）`;
+  appendLog(html, cls);
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+/* =========================================================
+   セットアップ画面
+   ========================================================= */
+const statInputs = { STR:null, TEC:null, MEN:null, LUK:null };
+["STR","TEC","MEN","LUK"].forEach(k=>{
+  statInputs[k] = document.getElementById("stat-"+k);
+  statInputs[k].addEventListener("input", ()=>{ syncPlayerStatsFromInputs(); renderSetupStats(); });
+});
+
+function syncPlayerStatsFromInputs(){
+  ["STR","TEC","MEN","LUK"].forEach(k=>{
+    let v = parseInt(statInputs[k].value,10);
+    if(isNaN(v)) v = STAT_MIN;
+    v = clamp(v, STAT_MIN, STAT_MAX);
+    state.player.stats[k] = v;
+  });
+}
+
+function validateStats(stats){
+  const vals = ["STR","TEC","MEN","LUK"].map(k=>stats[k]);
+  const sum = vals.reduce((a,b)=>a+b,0);
+  const inRange = vals.every(v=>v>=STAT_MIN && v<=STAT_MAX);
+  const distinct = new Set(vals).size === vals.length;
+  return { ok: sum===TOTAL_POINTS && inRange && distinct, sum, inRange, distinct };
+}
+
+function renderSetupStats(){
+  const stats = state.player.stats;
+  ["STR","TEC","MEN","LUK"].forEach(k=>{
+    document.getElementById("bar-"+k).style.width = (stats[k]/STAT_MAX*100)+"%";
+  });
+  const v = validateStats(stats);
+  const remaining = TOTAL_POINTS - v.sum;
+  const remEl = document.getElementById("remainingPoints");
+  remEl.textContent = remaining;
+  remEl.className = remaining===0 ? "ok" : "ng";
+
+  document.getElementById("weaknessDisplay").textContent = ATK_LABEL[getWeakness(stats)];
+
+  const errEl = document.getElementById("statError");
+  if(v.ok){ errEl.textContent = ""; }
+  else{
+    let msgs = [];
+    if(v.sum !== TOTAL_POINTS) msgs.push(`合計は${TOTAL_POINTS}にしてください（現在${v.sum}）`);
+    if(!v.inRange) msgs.push(`各値は${STAT_MIN}〜${STAT_MAX}の範囲`);
+    if(!v.distinct) msgs.push("同じ数値は使用できません");
+    errEl.textContent = msgs.join(" / ");
+  }
+  updateStartButton();
+}
+
+document.getElementById("btnRandomStats").addEventListener("click", ()=>{
+  const combo = randomValidCombo();
+  ["STR","TEC","MEN","LUK"].forEach(k=>{ statInputs[k].value = combo[k]; });
+  syncPlayerStatsFromInputs();
+  renderSetupStats();
+});
+
+function randomValidCombo(){
+  for(let attempt=0; attempt<500; attempt++){
+    const vals = new Set();
+    while(vals.size < 4) vals.add(randInt(STAT_MIN,STAT_MAX));
+    const arr = Array.from(vals);
+    if(arr.reduce((a,b)=>a+b,0) === TOTAL_POINTS){
+      // シャッフルして属性へ割当
+      for(let i=arr.length-1;i>0;i--){ const j=randInt(0,i); [arr[i],arr[j]]=[arr[j],arr[i]]; }
+      return { STR:arr[0], TEC:arr[1], MEN:arr[2], LUK:arr[3] };
+    }
+  }
+  return { STR:15, TEC:12, MEN:8, LUK:5 }; // フォールバック
+}
+
+document.getElementById("unitName").addEventListener("input", (e)=>{
+  state.player.name = e.target.value.trim() || "勇者";
+  updateStartButton();
+});
+document.getElementById("etherSelect").addEventListener("change", (e)=>{
+  state.player.ether = e.target.value;
+});
+
+document.getElementById("rulesToggle").addEventListener("click", ()=>{
+  const body = document.getElementById("rulesBody");
+  body.classList.toggle("hidden");
+  document.getElementById("rulesToggle").textContent = body.classList.contains("hidden") ? "📜 ルールを見る ▾" : "📜 ルールを閉じる ▴";
+});
+
+/* ---- 敵選択 ---- */
+function renderEnemyList(){
+  const container = document.getElementById("enemyList");
+  container.innerHTML = "";
+  Object.keys(ENEMY_PRESETS).forEach(key=>{
+    const p = ENEMY_PRESETS[key];
+    const card = document.createElement("div");
+    card.className = "enemy-card" + (state.selectedEnemyKey===key ? " selected":"");
+    card.innerHTML = `
+      <div class="info">
+        <div>${escapeHtml(p.name)} <span class="tag">${p.tag}</span></div>
+        <small>${escapeHtml(p.desc)}｜エーテル属性: ${ETHER_LABEL[p.ether]}｜腕力${p.stats.STR} 技力${p.stats.TEC} 精神力${p.stats.MEN} 運${p.stats.LUK}</small>
+      </div>`;
+    card.addEventListener("click", ()=>{
+      state.selectedEnemyKey = key;
+      renderEnemyList();
+      updateStartButton();
+    });
+    container.appendChild(card);
+  });
+}
+
+function updateStartButton(){
+  const v = validateStats(state.player.stats);
+  const nameOk = !!state.player.name;
+  const enemyOk = !!state.selectedEnemyKey;
+  document.getElementById("btnStartBattle").disabled = !(v.ok && nameOk && enemyOk);
+}
+
+function renderSkillSummary(){
+  const el = document.getElementById("skillSummary");
+  const p = state.player;
+  if(p.skills.length===0){
+    el.textContent = "スキル未作成（開始時に基本スキルが自動付与されます）";
+    return;
+  }
+  el.innerHTML = "所持スキル: " + p.skills.map(s=>{
+    const eq = p.equipped.includes(s.id);
+    return `${eq?"【装備】":""}${escapeHtml(s.name)}(${ATK_LABEL[s.atk]}/${ETHER_LABEL[s.ether]})`;
+  }).join("、");
+}
+
+document.getElementById("btnStartBattle").addEventListener("click", startBattle);
+
+/* =========================================================
+   スキルビルドモーダル
+   ========================================================= */
+const buildModal = document.getElementById("modal-build");
+document.getElementById("btnOpenBuild").addEventListener("click", ()=>openBuildModal());
+document.getElementById("btnCloseBuild").addEventListener("click", ()=>closeBuildModal());
+document.getElementById("cmdBuildMid").addEventListener("click", ()=>openBuildModal());
+
+function openBuildModal(){
+  document.getElementById("buildError").textContent = "";
+  renderSkillList();
+  buildModal.classList.remove("hidden");
+}
+function closeBuildModal(){
+  buildModal.classList.add("hidden");
+  renderSkillSummary();
+  if(!document.getElementById("screen-battle").classList.contains("hidden")) renderBattle();
+}
+
+function renderSkillList(){
+  const container = document.getElementById("skillList");
+  const p = state.player;
+  container.innerHTML = "";
+  if(p.skills.length===0){
+    container.innerHTML = `<p style="color:var(--muted);font-size:0.85rem;">まだスキルがありません。下のフォームから作成してください。</p>`;
+    return;
+  }
+  p.skills.forEach(s=>{
+    const eq = p.equipped.includes(s.id);
+    const div = document.createElement("div");
+    div.className = "skill-item" + (eq?" equipped":"");
+    div.innerHTML = `
+      <div>
+        <div><b>${escapeHtml(s.name)}</b> ${eq?"<span style='color:var(--accent);font-size:0.7rem;'>[装備中]</span>":""}</div>
+        <div class="meta">攻撃属性: ${ATK_LABEL[s.atk]} ／ エーテル: ${ETHER_LABEL[s.ether]} ／ 配置: ${s.order.map(t=>ATK_LABEL[t]).join("→")} ／ SP${SKILL_SP_COST}</div>
+      </div>
+      <div class="actions">
+        <button data-act="equip" data-id="${s.id}">${eq?"外す":"装備"}</button>
+        <button data-act="del" data-id="${s.id}" class="danger">削除</button>
+      </div>`;
+    container.appendChild(div);
+  });
+  container.querySelectorAll("button[data-act]").forEach(btn=>{
+    btn.addEventListener("click", ()=>{
+      const id = btn.getAttribute("data-id");
+      const act = btn.getAttribute("data-act");
+      if(act==="equip") toggleEquip(id);
+      else if(act==="del") deleteSkill(id);
+    });
+  });
+}
+
+function toggleEquip(id){
+  const p = state.player;
+  const skill = p.skills.find(s=>s.id===id);
+  const errEl = document.getElementById("buildError");
+  errEl.textContent = "";
+  if(p.equipped.includes(id)){
+    p.equipped = p.equipped.filter(x=>x!==id);
+  } else {
+    if(p.equipped.length >= MAX_EQUIP){
+      errEl.textContent = `装備は最大${MAX_EQUIP}つまでです。`;
+      return;
+    }
+    const conflict = p.equipped.some(eqId=>{
+      const eqSkill = p.skills.find(s=>s.id===eqId);
+      return OPPOSITES[eqSkill.ether] === skill.ether;
+    });
+    if(conflict){
+      errEl.textContent = `相反するエーテル属性のスキルは同時装備できません（${ETHER_LABEL[skill.ether]}⇔${ETHER_LABEL[OPPOSITES[skill.ether]]}）。`;
+      return;
+    }
+    p.equipped.push(id);
+  }
+  renderSkillList();
+}
+
+function deleteSkill(id){
+  const p = state.player;
+  p.skills = p.skills.filter(s=>s.id!==id);
+  p.equipped = p.equipped.filter(x=>x!==id);
+  renderSkillList();
+}
+
+document.getElementById("btnAddSkill").addEventListener("click", ()=>{
+  const p = state.player;
+  const errEl = document.getElementById("buildError");
+  if(p.skills.length >= MAX_SKILLS){
+    errEl.textContent = `スキルは最大${MAX_SKILLS}個までしか作成できません。`;
+    return;
+  }
+  const name = document.getElementById("newSkillName").value.trim() || "無名の技";
+  const atk = document.getElementById("newSkillAtk").value;
+  const ether = document.getElementById("newSkillEther").value;
+  const order = document.getElementById("newSkillOrder").value.split(",");
+  const skill = { id:"p"+(nextSkillId++), name, atk, ether, order };
+  p.skills.push(skill);
+  errEl.textContent = "";
+  renderSkillList();
+});
+
+/* =========================================================
+   戦闘開始
+   ========================================================= */
+function startBattle(){
+  syncPlayerStatsFromInputs();
+  const v = validateStats(state.player.stats);
+  if(!v.ok) return;
+
+  // スキル未作成なら基本スキルを自動付与
+  if(state.player.skills.length===0){
+    const main = defaultOrderDesc(state.player.stats)[0];
+    const autoSkill = {
+      id:"p"+(nextSkillId++),
+      name:"会心の一撃",
+      atk:main,
+      ether:state.player.ether,
+      order: defaultOrderDesc(state.player.stats)
+    };
+    state.player.skills.push(autoSkill);
+    state.player.equipped.push(autoSkill.id);
+  }
+
+  // 戦闘用に状態リセット
+  state.player.hp = state.player.maxHp;
+  state.player.sp = state.player.maxSp;
+  state.player.transActive = false;
+  state.player.items.mysticEye = 1;
+
+  state.enemy = makeUnitFromPreset(state.selectedEnemyKey);
+
+  document.getElementById("battleLog").innerHTML = "";
+  document.getElementById("screen-setup").classList.add("hidden");
+  document.getElementById("screen-end").classList.add("hidden");
+  document.getElementById("screen-battle").classList.remove("hidden");
+
+  appendLog(`⚔ ${escapeHtml(state.player.name)} と ${escapeHtml(state.enemy.name)} の戦闘開始！`, "sys");
+  state.turnLocked = false;
+  renderBattle();
+}
+
+/* =========================================================
+   バトル画面描画
+   ========================================================= */
+function unitCardHtml(unit){
+  const weak = getWeakness(unit.stats);
+  const hpPct = (unit.hp/unit.maxHp*100);
+  const spPct = (unit.sp/unit.maxSp*100);
+  return `
+    <h3>${escapeHtml(unit.name)} ${unit.transActive?'<span class="trans-tag">トランス中</span>':''}</h3>
+    <div class="bar-label"><span>HP</span><span>${unit.hp} / ${unit.maxHp}</span></div>
+    <div class="gauge"><div class="gauge-fill hp" style="width:${hpPct}%"></div></div>
+    <div class="bar-label"><span>SP</span><span>${unit.sp} / ${unit.maxSp}</span></div>
+    <div class="gauge"><div class="gauge-fill sp" style="width:${spPct}%"></div></div>
+    <div class="mini-stats">
+      <span>腕力${unit.stats.STR}</span><span>技力${unit.stats.TEC}</span><span>精神力${unit.stats.MEN}</span><span>運${unit.stats.LUK}</span>
+      <span class="wk">弱点:${ATK_LABEL[weak]}</span>
+      <span>属性:${ETHER_LABEL[unit.ether]}</span>
+    </div>`;
+}
+
+function renderBattle(){
+  document.getElementById("playerCard").innerHTML = unitCardHtml(state.player);
+  document.getElementById("enemyCard").innerHTML = unitCardHtml(state.enemy);
+  renderSkillMenu();
+
+  const locked = state.turnLocked;
+  document.getElementById("cmdFight").disabled = locked;
+  document.getElementById("cmdSkillToggle").disabled = locked || state.player.equipped.length===0;
+  document.getElementById("cmdItem").disabled = locked || state.player.items.mysticEye<=0;
+  document.getElementById("cmdTrans").disabled = locked || state.player.transActive || state.player.sp < TRANS_SP_COST;
+}
+
+function renderSkillMenu(){
+  const menu = document.getElementById("skillMenu");
+  menu.innerHTML = "";
+  state.player.equipped.forEach(id=>{
+    const s = state.player.skills.find(sk=>sk.id===id);
+    if(!s) return;
+    const btn = document.createElement("button");
+    btn.textContent = `${s.name}（${ATK_LABEL[s.atk]}/${ETHER_LABEL[s.ether]}・SP${SKILL_SP_COST}）`;
+    btn.disabled = state.player.sp < SKILL_SP_COST || state.turnLocked;
+    btn.addEventListener("click", ()=>{
+      menu.classList.add("hidden");
+      playerUseSkill(id);
+    });
+    menu.appendChild(btn);
+  });
+  if(state.player.equipped.length===0){
+    menu.innerHTML = `<button disabled>装備中のスキルがありません</button>`;
+  }
+}
+
+document.getElementById("cmdSkillToggle").addEventListener("click", ()=>{
+  document.getElementById("skillMenu").classList.toggle("hidden");
+});
+document.getElementById("cmdFight").addEventListener("click", playerFight);
+document.getElementById("cmdItem").addEventListener("click", playerUseItem);
+document.getElementById("cmdTrans").addEventListener("click", playerTrans);
+
+/* =========================================================
+   プレイヤー行動
+   ========================================================= */
+function playerFight(){
+  if(state.turnLocked) return;
+  const res = computeAttack(state.player, state.enemy, { order:null, ether:null });
+  state.enemy.hp = Math.max(0, state.enemy.hp - res.dmg);
+  state.player.sp = Math.min(state.player.maxSp, state.player.sp + FIGHT_SP_GAIN);
+  logAttack(state.player, state.enemy, "戦う", res, state.enemy.hp);
+  afterPlayerAction();
+}
+
+function playerUseSkill(skillId){
+  if(state.turnLocked) return;
+  const skill = state.player.skills.find(s=>s.id===skillId);
+  if(!skill) return;
+  if(state.player.sp < SKILL_SP_COST){ appendLog("SPが足りない！", "sys"); return; }
+  state.player.sp -= SKILL_SP_COST;
+  const res = computeAttack(state.player, state.enemy, { order:skill.order, ether:skill.ether });
+  state.enemy.hp = Math.max(0, state.enemy.hp - res.dmg);
+  logAttack(state.player, state.enemy, `スキル「${skill.name}」`, res, state.enemy.hp);
+  afterPlayerAction();
+}
+
+function playerUseItem(){
+  if(state.turnLocked) return;
+  if(state.player.items.mysticEye <= 0){ appendLog("アイテムがない！", "sys"); return; }
+  state.player.items.mysticEye--;
+  state.player.hp = Math.min(state.player.maxHp, state.player.hp + ITEM_HP);
+  state.player.sp = Math.min(state.player.maxSp, state.player.sp + ITEM_SP);
+  appendLog(`🌙 ${escapeHtml(state.player.name)} は「神秘の瞳月」を使った！ HP+${ITEM_HP} SP+${ITEM_SP}`, "sys");
+  afterPlayerAction();
+}
+
+function playerTrans(){
+  if(state.turnLocked) return;
+  if(state.player.transActive){ appendLog("既にトランス済みだ！", "sys"); return; }
+  if(state.player.sp < TRANS_SP_COST){ appendLog("SPが足りない！", "sys"); return; }
+  state.player.sp -= TRANS_SP_COST;
+  const before = getWeakness(state.player.stats);
+  const swap = applyTrans(state.player);
+  appendLog(`🌀 ${escapeHtml(state.player.name)} はトランス！ 弱点「${ATK_LABEL[before]}」を克服し、${ETHER_LABEL[state.player.ether]}属性へ転化した！（${ATK_LABEL[swap.from]}⇔${ATK_LABEL[swap.to]}の数値が入れ替わった）`, "sys");
+  afterPlayerAction();
+}
+
+function afterPlayerAction(){
+  renderBattle();
+  if(state.enemy.hp <= 0){
+    endBattle(true);
+    return;
+  }
+  state.turnLocked = true;
+  renderBattle();
+  setTimeout(()=>{
+    enemyTakeTurn();
+    state.turnLocked = false;
+    if(state.player.hp <= 0){
+      endBattle(false);
+    } else if(state.enemy.hp <= 0){
+      endBattle(true);
+    } else {
+      renderBattle();
+    }
+  }, 600);
+}
+
+/* =========================================================
+   敵AI
+   ========================================================= */
+function scoreSkill(skill, playerWeak, playerEther){
+  let score = 0;
+  const rel = triangleResult(skill.order[0], playerWeak);
+  if(rel==="advantage") score += 2;
+  else if(rel==="equal") score += 1;
+  if(OPPOSITES[skill.ether] === playerEther) score += 2;
+  return score;
+}
+
+function enemyTakeTurn(){
+  const enemy = state.enemy, player = state.player;
+  const playerWeak = getWeakness(player.stats);
+
+  // 瀕死ならアイテム優先
+  if(enemy.hp <= enemy.maxHp*0.25 && enemy.items.mysticEye > 0){
+    enemy.items.mysticEye--;
+    enemy.hp = Math.min(enemy.maxHp, enemy.hp + ITEM_HP);
+    enemy.sp = Math.min(enemy.maxSp, enemy.sp + ITEM_SP);
+    appendLog(`🌙 ${escapeHtml(enemy.name)} は「神秘の瞳月」を使った！ HP+${ITEM_HP} SP+${ITEM_SP}`, "sys");
+    return;
+  }
+
+  // 劣勢寄りでトランス未使用ならトランスを検討
+  if(!enemy.transActive && enemy.sp >= TRANS_SP_COST && enemy.hp < enemy.maxHp*0.5 && Math.random() < 0.4){
+    const before = getWeakness(enemy.stats);
+    const swap = applyTrans(enemy);
+    enemy.sp -= TRANS_SP_COST;
+    appendLog(`🌀 ${escapeHtml(enemy.name)} はトランス！ 弱点「${ATK_LABEL[before]}」を克服し、${ETHER_LABEL[enemy.ether]}属性へ転化した！（${ATK_LABEL[swap.from]}⇔${ATK_LABEL[swap.to]}の数値が入れ替わった）`, "sys");
+    return;
+  }
+
+  // スキル候補を評価
+  const usable = enemy.equipped
+    .map(id=>enemy.skills.find(s=>s.id===id))
+    .filter(s=>s && enemy.sp >= SKILL_SP_COST);
+
+  if(usable.length){
+    usable.sort((a,b)=> scoreSkill(b,playerWeak,player.ether) - scoreSkill(a,playerWeak,player.ether));
+    const best = usable[0];
+    const bestScore = scoreSkill(best, playerWeak, player.ether);
+    if(bestScore > 0 || Math.random() < 0.35){
+      enemy.sp -= SKILL_SP_COST;
+      const res = computeAttack(enemy, player, { order:best.order, ether:best.ether });
+      player.hp = Math.max(0, player.hp - res.dmg);
+      logAttack(enemy, player, `スキル「${best.name}」`, res, player.hp);
+      return;
+    }
+  }
+
+  // 通常攻撃
+  const res = computeAttack(enemy, player, { order:null, ether:null });
+  player.hp = Math.max(0, player.hp - res.dmg);
+  enemy.sp = Math.min(enemy.maxSp, enemy.sp + FIGHT_SP_GAIN);
+  logAttack(enemy, player, "戦う", res, player.hp);
+}
+
+/* =========================================================
+   終了処理
+   ========================================================= */
+function endBattle(playerWon){
+  document.getElementById("screen-battle").classList.add("hidden");
+  document.getElementById("screen-end").classList.remove("hidden");
+  const title = document.getElementById("endTitle");
+  const msg = document.getElementById("endMessage");
+  if(playerWon){
+    title.textContent = "🎉 勝利！";
+    title.style.color = "var(--good)";
+    msg.textContent = `${state.player.name} は ${state.enemy.name} を打ち破った！`;
+  } else {
+    title.textContent = "💀 敗北…";
+    title.style.color = "var(--bad)";
+    msg.textContent = `${state.player.name} は ${state.enemy.name} に敗れた…`;
+  }
+}
+
+document.getElementById("btnRestart").addEventListener("click", ()=>{
+  document.getElementById("screen-end").classList.add("hidden");
+  document.getElementById("screen-setup").classList.remove("hidden");
+  renderSetupStats();
+  renderSkillSummary();
+  renderEnemyList();
+});
+
+/* =========================================================
+   初期化
+   ========================================================= */
+renderSetupStats();
+renderSkillSummary();
+renderEnemyList();
+
+})();
+</script>
+</body>
+</html>
