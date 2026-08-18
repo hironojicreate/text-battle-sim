@@ -136,6 +136,39 @@ button.danger{border-color:var(--bad);color:var(--bad);}
 .dropdown-menu button{width:100%;text-align:left;margin-bottom:4px;font-size:0.82rem;}
 .dropdown-menu button:last-child{margin-bottom:0;}
 
+/* ---- formation (drag & drop) ---- */
+.formation-panel{margin-top:16px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;}
+.formation-panel h3{margin:0 0 4px;color:var(--accent);font-size:0.95rem;}
+.formation-hint{font-size:0.78rem;color:var(--muted);margin:0 0 12px;line-height:1.5;}
+.formation-row{display:flex;gap:10px;flex-wrap:wrap;}
+.tile-tray{
+  display:flex;gap:10px;min-height:66px;padding:8px;flex:1;align-items:center;
+  background:var(--panel-2);border:1px dashed var(--border);border-radius:8px;
+}
+.tile-tray.dragover{border-color:var(--accent);}
+.atk-tile{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  width:84px;height:56px;border-radius:8px;cursor:grab;user-select:none;flex-shrink:0;
+  font-size:0.85rem;font-weight:bold;border:1px solid var(--border);
+  background:linear-gradient(180deg,#2c3145,#1e2233);color:var(--text);
+}
+.atk-tile:active{cursor:grabbing;}
+.atk-tile.selected{outline:2px solid var(--accent);outline-offset:1px;}
+.atk-tile[data-type="STR"]{border-color:#d8874f;}
+.atk-tile[data-type="TEC"]{border-color:#4fb8d8;}
+.atk-tile[data-type="MEN"]{border-color:#b06fe0;}
+.atk-tile .val{font-size:0.68rem;color:var(--muted);font-weight:normal;}
+.slots-row{margin-top:10px;}
+.slot{flex:1;min-width:120px;background:var(--panel-2);border:1px solid var(--border);border-radius:8px;padding:8px;text-align:center;}
+.slot-label{font-size:0.72rem;color:var(--accent-2);margin-bottom:6px;}
+.slot-drop{min-height:56px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:6px;}
+.slot-drop.dragover{border-color:var(--accent);background:rgba(224,178,62,0.08);}
+.slot-drop .placeholder{font-size:0.7rem;color:var(--muted);}
+.formation-controls{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap;}
+.formation-controls label{margin:0;display:flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--muted);}
+.formation-controls select{width:auto;min-width:90px;}
+.formation-controls button{flex:1;min-width:200px;}
+
 /* ---- modal ---- */
 .modal-overlay{
   position:fixed;inset:0;background:rgba(0,0,0,0.6);
@@ -180,6 +213,7 @@ footer{text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;}
         <p><b>アイテム</b>：神秘の瞳月（HP+300 / SP+30、1個限定）。</p>
         <p><b>トランス</b>：SP30を消費し、最も高い属性と弱点属性の数値を入れ替え、エーテル属性を相反属性へ転化する（弱点克服・裏キャラ化、戦闘中1回）。</p>
         <p><b>ダメージ計算</b>：防御側はポイントが低い順（弱点が上段）に3段のテーブルへ並び、1段目×2／2段目×1.5／3段目×1の基本倍率がかかる。同じ段同士で三すくみ判定（有利×1.5・互角×1・不利×0.5）を行い、双方の合計値の差分（±2揺らぎ）が基礎ダメージ。相手のエーテル属性が相反する場合はさらに×1.5、最後に運の値を上乗せして最終ダメージが決まる。</p>
+        <p><b>陣形バトル</b>：戦闘画面下部で腕力・技力・精神力のタイルをドラッグ&ドロップ（またはタップで選択→配置）して1〜3段目の並びを自由に組み替え、「この陣形で攻撃」でその場で発動できる（SP20消費）。スキルをビルドしなくても、並び順とエーテル属性を変えながら弱点を突く配置を試せる。</p>
       </div>
     </div>
 
@@ -257,6 +291,30 @@ footer{text-align:center;color:var(--muted);font-size:0.75rem;margin-top:24px;}
       <button id="cmdItem">アイテム</button>
       <button id="cmdTrans">トランス</button>
       <button id="cmdBuildMid">ビルド</button>
+    </div>
+
+    <div class="formation-panel">
+      <h3>⚔ 陣形バトル（ドラッグ&ドロップ）</h3>
+      <p class="formation-hint">腕力・技力・精神力のタイルを1〜3段目にドラッグ（またはタップで選択→配置）して並べ、「この陣形で攻撃」を押すと即座に発動します。相手は弱点順に自動配置されるので、並びを変えながら有効な一手を探れます。（SP20消費）</p>
+      <div class="formation-row">
+        <div class="tile-tray" id="tileTray"></div>
+      </div>
+      <div class="formation-row slots-row">
+        <div class="slot"><div class="slot-label">1段目 ×2</div><div class="slot-drop" data-slot="0"></div></div>
+        <div class="slot"><div class="slot-label">2段目 ×1.5</div><div class="slot-drop" data-slot="1"></div></div>
+        <div class="slot"><div class="slot-label">3段目 ×1</div><div class="slot-drop" data-slot="2"></div></div>
+      </div>
+      <div class="formation-controls">
+        <label>エーテル属性
+          <select id="formationEther">
+            <option value="fire">火</option>
+            <option value="water">水</option>
+            <option value="wind">風</option>
+            <option value="earth">土</option>
+          </select>
+        </label>
+        <button id="btnFireFormation" class="primary">⚔ この陣形で攻撃（SP20）</button>
+      </div>
     </div>
   </section>
 
@@ -435,6 +493,10 @@ let state = {
 };
 
 let nextSkillId = 1;
+
+/* ---- 陣形バトル（ドラッグ&ドロップ）用の状態 ---- */
+let formationOrder = ["STR","TEC","MEN"]; // 各段(0=1段目,1=2段目,2=3段目)に置かれた属性
+let selectedTile = null; // タップ配置用に選択中のタイル { type, source:"tray"|"slot", slotIndex }
 
 function newPlayerUnit(){
   return {
@@ -796,6 +858,7 @@ function startBattle(){
   state.player.items.mysticEye = 1;
 
   state.enemy = makeUnitFromPreset(state.selectedEnemyKey);
+  initFormation();
 
   document.getElementById("battleLog").innerHTML = "";
   document.getElementById("screen-setup").classList.add("hidden");
@@ -837,6 +900,8 @@ function renderBattle(){
   document.getElementById("cmdSkillToggle").disabled = locked || state.player.equipped.length===0;
   document.getElementById("cmdItem").disabled = locked || state.player.items.mysticEye<=0;
   document.getElementById("cmdTrans").disabled = locked || state.player.transActive || state.player.sp < TRANS_SP_COST;
+
+  renderFormation();
 }
 
 function renderSkillMenu(){
@@ -865,6 +930,131 @@ document.getElementById("cmdSkillToggle").addEventListener("click", ()=>{
 document.getElementById("cmdFight").addEventListener("click", playerFight);
 document.getElementById("cmdItem").addEventListener("click", playerUseItem);
 document.getElementById("cmdTrans").addEventListener("click", playerTrans);
+
+/* =========================================================
+   陣形バトル（ドラッグ&ドロップで配置→即発動）
+   ========================================================= */
+function initFormation(){
+  formationOrder = defaultOrderDesc(state.player.stats);
+  selectedTile = null;
+  document.getElementById("formationEther").value = state.player.ether;
+}
+
+function makeTileEl(type, source, slotIndex){
+  const el = document.createElement("div");
+  const isSelected = selectedTile && selectedTile.type===type && selectedTile.source===source && selectedTile.slotIndex===slotIndex;
+  el.className = "atk-tile" + (isSelected ? " selected" : "");
+  el.draggable = true;
+  el.dataset.type = type;
+  el.innerHTML = `${ATK_LABEL[type]}<span class="val">${state.player.stats[type]}</span>`;
+  el.addEventListener("dragstart", (e)=>{
+    e.dataTransfer.setData("text/plain", JSON.stringify({ type, source, slotIndex }));
+    e.dataTransfer.effectAllowed = "move";
+  });
+  el.addEventListener("click", (e)=>{
+    e.stopPropagation();
+    if(state.turnLocked) return;
+    if(selectedTile && !isSelected){
+      // 他のタイルを選択中にこのタイルをクリック→このタイルの場所へ配置（入れ替え）
+      placeFormationTile(source === "slot", slotIndex, selectedTile);
+      return;
+    }
+    if(isSelected){ selectedTile = null; }
+    else { selectedTile = { type, source, slotIndex }; }
+    renderFormation();
+  });
+  return el;
+}
+
+function placeFormationTile(targetIsSlot, targetSlotIndex, moving){
+  if(!moving || state.turnLocked) return;
+  const { type, source, slotIndex: fromSlot } = moving;
+  if(targetIsSlot){
+    const occupant = formationOrder[targetSlotIndex];
+    if(source === "slot") formationOrder[fromSlot] = null;
+    if(occupant && occupant !== type && source === "slot"){
+      formationOrder[fromSlot] = occupant; // 入れ替え
+    }
+    formationOrder[targetSlotIndex] = type;
+  } else {
+    if(source === "slot") formationOrder[fromSlot] = null;
+  }
+  selectedTile = null;
+  renderFormation();
+}
+
+function renderFormation(){
+  const tray = document.getElementById("tileTray");
+  if(!tray) return;
+  const allTypes = ["STR","TEC","MEN"];
+  const placed = formationOrder.filter(Boolean);
+  const unplaced = allTypes.filter(t=>!placed.includes(t));
+
+  tray.innerHTML = "";
+  unplaced.forEach(t=> tray.appendChild(makeTileEl(t, "tray", null)));
+
+  formationOrder.forEach((t, idx)=>{
+    const dropEl = document.querySelector(`.slot-drop[data-slot="${idx}"]`);
+    dropEl.innerHTML = "";
+    if(t){
+      dropEl.appendChild(makeTileEl(t, "slot", idx));
+    } else {
+      const ph = document.createElement("div");
+      ph.className = "placeholder";
+      ph.textContent = "ここに配置";
+      dropEl.appendChild(ph);
+    }
+  });
+
+  const btn = document.getElementById("btnFireFormation");
+  const complete = formationOrder.every(Boolean);
+  btn.disabled = state.turnLocked || !complete || state.player.sp < SKILL_SP_COST;
+}
+
+// トレイ（未配置置き場）のドラッグ&タップ受付
+const tileTrayEl = document.getElementById("tileTray");
+tileTrayEl.addEventListener("dragover", (e)=>{ e.preventDefault(); tileTrayEl.classList.add("dragover"); });
+tileTrayEl.addEventListener("dragleave", ()=> tileTrayEl.classList.remove("dragover"));
+tileTrayEl.addEventListener("drop", (e)=>{
+  e.preventDefault();
+  tileTrayEl.classList.remove("dragover");
+  const data = JSON.parse(e.dataTransfer.getData("text/plain") || "null");
+  placeFormationTile(false, null, data);
+});
+tileTrayEl.addEventListener("click", ()=>{
+  if(selectedTile) placeFormationTile(false, null, selectedTile);
+});
+
+// 各段スロットのドラッグ&タップ受付
+document.querySelectorAll(".slot-drop").forEach(el=>{
+  const idx = parseInt(el.getAttribute("data-slot"), 10);
+  el.addEventListener("dragover", (e)=>{ e.preventDefault(); el.classList.add("dragover"); });
+  el.addEventListener("dragleave", ()=> el.classList.remove("dragover"));
+  el.addEventListener("drop", (e)=>{
+    e.preventDefault();
+    el.classList.remove("dragover");
+    const data = JSON.parse(e.dataTransfer.getData("text/plain") || "null");
+    placeFormationTile(true, idx, data);
+  });
+  el.addEventListener("click", ()=>{
+    if(selectedTile) placeFormationTile(true, idx, selectedTile);
+  });
+});
+
+function fireFormation(){
+  if(state.turnLocked) return;
+  if(!formationOrder.every(Boolean)) return;
+  if(state.player.sp < SKILL_SP_COST){ appendLog("SPが足りない！", "sys"); return; }
+  const ether = document.getElementById("formationEther").value;
+  state.player.sp -= SKILL_SP_COST;
+  const order = formationOrder.slice();
+  const res = computeAttack(state.player, state.enemy, { order, ether });
+  state.enemy.hp = Math.max(0, state.enemy.hp - res.dmg);
+  const label = `陣形攻撃「${order.map(t=>ATK_LABEL[t]).join("→")} / ${ETHER_LABEL[ether]}」`;
+  logAttack(state.player, state.enemy, label, res, state.enemy.hp);
+  afterPlayerAction();
+}
+document.getElementById("btnFireFormation").addEventListener("click", fireFormation);
 
 /* =========================================================
    プレイヤー行動
